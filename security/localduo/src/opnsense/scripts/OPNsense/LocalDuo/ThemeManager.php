@@ -20,13 +20,57 @@ function validName($name) { return is_string($name) && preg_match('/^[a-zA-Z0-9_
 function selectedTheme()
 {
     global $config;
-    return (string)($config['system']['webgui']['theme'] ?? 'opnsense');
+    return (string)($config['theme'] ?? 'opnsense');
+}
+function hasLoader($path)
+{
+    $js = $path . '/build/js/theme.js';
+    return is_file($js) && !is_link($js) &&
+        strpos((string)file_get_contents($js), '/* LOCALDUO MANAGED THEME */') !== false;
 }
 function managed($path)
 {
-    return is_file($path . '/.localduo-source.json') &&
-        is_file($path . '/js/theme.js') &&
-        strpos((string)file_get_contents($path . '/js/theme.js'), '/* LOCALDUO MANAGED THEME */') !== false;
+    // Recognize previously created themes using the incorrect /js/theme.js
+    // location, so administrators can repair them without deleting anything.
+    $legacy = $path . '/js/theme.js';
+    $metadata = $path . '/.localduo-source.json';
+    if (!is_file($metadata) || is_link($metadata)) { return false; }
+    $info = json_decode((string)file_get_contents($metadata), true);
+    if (!is_array($info) || !validName($info['source'] ?? null) ||
+        basename($path) !== $info['source'] . '-localduo') { return false; }
+    return hasLoader($path) ||
+        (is_file($legacy) && !is_link($legacy) &&
+         strpos((string)file_get_contents($legacy), '/* LOCALDUO MANAGED THEME */') !== false);
+}
+function ensureLoader($destination)
+{
+    // OPNsense 26.7 resolves /js/theme.js against themes/<name>/build/.
+    // Writing themes/<name>/js/theme.js does not load it on the login page.
+    global $marker;
+    if (!managed($destination)) {
+        throw new RuntimeException('Theme is not managed by LocalDuo');
+    }
+    $build = $destination . '/build';
+    $dir = $build . '/js';
+    $js = $dir . '/theme.js';
+    foreach ([$build, $dir, $js] as $path) {
+        if (is_link($path)) { throw new RuntimeException('Refusing to follow theme asset symlink'); }
+    }
+    if (!is_dir($build)) { throw new RuntimeException('Theme build directory is missing'); }
+    if (!is_dir($dir) && !mkdir($dir, 0755)) {
+        throw new RuntimeException('Cannot create theme build/js directory');
+    }
+    if (hasLoader($destination)) { return; }
+    if (file_exists($js) && !is_file($js)) {
+        throw new RuntimeException('Unexpected theme.js path');
+    }
+    $loader = "\n" . $marker . "\n" .
+        "(function(){if(document.querySelector('script[data-localduo-theme-loader]'))return;" .
+        "var s=document.createElement('script');s.src='/ui/js/localduo-login.js';" .
+        "s.setAttribute('data-localduo-theme-loader','1');document.head.appendChild(s);})();\n";
+    if (file_put_contents($js, $loader, FILE_APPEND | LOCK_EX) === false) {
+        throw new RuntimeException('Unable to install theme JavaScript loader');
+    }
 }
 function copyTheme($source, $destination)
 {
@@ -75,7 +119,12 @@ if (!validName($source)) { respond(false, 'unsupported', 'Invalid original theme
 $destinationName = $source . '-localduo';
 $destination = $root . '/' . $destinationName;
 if ($operation === 'status') {
-    respond(true, $isManaged ? 'active' : (managed($destination) ? 'created' : 'absent'), 'Theme status retrieved', [
+    $loaded = $isManaged && hasLoader($destination);
+    $state = $isManaged ? ($loaded ? 'active' : 'created') : (managed($destination) ? 'created' : 'absent');
+    $message = $isManaged && !$loaded
+        ? 'Legacy Duo theme is selected but its loader is missing. Click Activate Duo Theme to repair it.'
+        : 'Theme status retrieved';
+    respond(true, $state, $message, [
         'current' => $current, 'source' => $source, 'generated' => $destinationName
     ]);
 }
@@ -83,22 +132,33 @@ if ($operation === 'create') {
     if ($isManaged) { respond(true, 'active', 'Duo theme already active'); }
     if (file_exists($destination)) {
         if (!managed($destination)) { respond(false, 'unsupported', 'Destination exists and is not managed by LocalDuo'); }
-        respond(true, 'created', 'Duo theme already exists; activate it separately', ['generated' => $destinationName]);
+        try {
+            ensureLoader($destination);
+        } catch (Throwable $e) {
+            respond(false, 'unsupported', 'Unable to repair theme loader: ' . $e->getMessage());
+        }
+        respond(true, 'created', 'Duo theme repaired; activate it separately', ['generated' => $destinationName]);
     }
     $sourcePath = $root . '/' . $source;
     if (!is_dir($sourcePath) || is_link($sourcePath)) { respond(false, 'unsupported', 'Original theme not available'); }
     try {
         copyTheme($sourcePath, $destination);
-        if (!is_dir($destination . '/js') && !mkdir($destination . '/js', 0755)) { throw new RuntimeException('Cannot create js directory'); }
-        $js = $destination . '/js/theme.js';
-        $loader = "\n" . $marker . "\n" .
-            "(function(){if(document.querySelector('script[data-localduo-theme-loader]'))return;" .
-            "var s=document.createElement('script');s.src='/ui/js/localduo-login.js';" .
-            "s.setAttribute('data-localduo-theme-loader','1');document.head.appendChild(s);})();\n";
-        if (file_put_contents($js, $loader, FILE_APPEND | LOCK_EX) === false ||
-            file_put_contents($destination . '/' . $metadata, json_encode(['source' => $source]), LOCK_EX) === false) {
-            throw new RuntimeException('Unable to write theme loader');
+        if (file_put_contents($destination . '/' . $metadata, json_encode(['source' => $source]), LOCK_EX) === false) {
+            throw new RuntimeException('Unable to save managed theme metadata');
         }
+        // Install the loader in the *build* path OPNsense serves at login.
+        // The metadata must exist before ensureLoader can validate ownership.
+        // Bootstrap with a legacy marker so it can validate a fresh theme.
+        $legacy = $destination . '/js';
+        if (!is_dir($legacy) && !mkdir($legacy, 0755)) { throw new RuntimeException('Cannot prepare theme metadata'); }
+        $markerFile = $legacy . '/theme.js';
+        if (file_put_contents($markerFile, $marker . "\n", FILE_APPEND | LOCK_EX) === false) {
+            throw new RuntimeException('Cannot prepare managed theme');
+        }
+        ensureLoader($destination);
+        // Remove the unused legacy placeholder from newly created themes.
+        unlink($markerFile);
+        rmdir($legacy);
     } catch (Throwable $e) {
         removeTheme($destination);
         respond(false, 'unsupported', 'Theme copy failed: ' . $e->getMessage());
@@ -107,8 +167,13 @@ if ($operation === 'create') {
 }
 if ($operation === 'activate') {
     if (!managed($destination)) { respond(false, 'unsupported', 'Create the Duo theme first'); }
-    if ($isManaged) { respond(true, 'active', 'Duo theme already active'); }
-    $config['system']['webgui']['theme'] = $destinationName;
+    try {
+        ensureLoader($destination);
+    } catch (Throwable $e) {
+        respond(false, 'unsupported', 'Cannot activate theme: ' . $e->getMessage());
+    }
+    if ($isManaged) { respond(true, 'active', 'Duo theme loader repaired and already selected'); }
+    $config['theme'] = $destinationName;
     write_config('LocalDuo: activate copied theme');
     respond(true, 'active', 'Duo theme activated', ['source' => $source]);
 }
@@ -116,6 +181,6 @@ if (!$isManaged) { respond(true, 'restored', 'Original theme already selected');
 if (!is_dir($root . '/' . $source) || is_link($root . '/' . $source)) {
     respond(false, 'unsupported', 'Original theme is unavailable');
 }
-$config['system']['webgui']['theme'] = $source;
+$config['theme'] = $source;
 write_config('LocalDuo: restore original theme');
 respond(true, 'restored', 'Original theme restored', ['source' => $source]);

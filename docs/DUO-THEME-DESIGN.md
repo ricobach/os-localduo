@@ -10,10 +10,10 @@ The existing LocalDuo script is `/ui/js/localduo-login.js`. The existing privile
 
 Add a separate **Create Duo Theme** action alongside (not replacing) the current patch controls. Never run it during package installation or upgrade.
 
-1. Read and validate the configured theme name from OPNsense configuration.
+1. Read and validate the configured theme name from the top-level `$config['theme']` OPNsense configuration key.
 2. Resolve the installed theme path using OPNsense's theme conventions; reject invalid paths, symlinks escaping theme root, and an already-generated Duo theme.
 3. Copy the selected theme to a uniquely named managed theme (e.g. `<source>-localduo`), preserving the source theme without changes.
-4. Append an idempotent loader to the copied theme's `js/theme.js` (create if absent):
+4. Append an idempotent loader to the copied theme's `build/js/theme.js` (create if absent):
 
    ```javascript
    // LocalDuo managed loader
@@ -43,3 +43,7 @@ Add a separate **Create Duo Theme** action alongside (not replacing) the current
 ## Implementation status
 
 Manual runtime theme management is implemented in `ThemeManager.php` and exposed through the LocalDuo server editor. The original core patch controls remain available. Validation on a real OPNsense 26.7 installation is still required; source inspection and packaging alone do not establish that the generated theme activates and renders correctly.
+
+## Fix in 0.9_7
+
+OPNsense 26.7 `get_themed_filename('/js/theme.js', true)` resolves assets beneath `themes/<name>/build/`, not `themes/<name>/`. The original implementation incorrectly wrote `js/theme.js` at theme root and used `$config['system']['webgui']['theme']` rather than the top-level `$config['theme']`. Revision 0.9_7 fixes both and migrates loader placement in legacy managed themes when Create/Activate is invoked. It does not silently alter installed themes on upgrade. The global optional core patch controls remain independent.

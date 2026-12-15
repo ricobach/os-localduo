@@ -70,12 +70,12 @@ In **System → Access → Servers**, enable **Trust Cloudflare Tunnel client IP
 
 The server editor exposes **two separate manual methods**. Neither is required for Duo authentication:
 
-1. **Theme-based login progress (preferred, no core patch):** Select **Create Duo Theme**, followed by **Activate Duo Theme**. The plugin makes a copy of the current OPNsense theme and loads the progress indicator through that theme's JavaScript. **Restore Original Theme** returns to the previous theme. This does not modify `/usr/local/www/authgui.inc`. Keep a second administrator session and console recovery access during activation.
+1. **Theme-based login progress (preferred, no core patch):** Select **Create Duo Theme**, followed by **Activate Duo Theme**. The plugin makes a copy of the current OPNsense theme and loads the progress indicator through its `build/js/theme.js` file. OPNsense's active theme is stored in the top-level `theme` configuration key. **Restore Original Theme** returns to the previous theme. This does not modify `/usr/local/www/authgui.inc`. Keep a second administrator session and console recovery access during activation.
 2. **Login progress feedback (legacy core patch):** **Enable** inserts a JavaScript reference into `/usr/local/www/authgui.inc`; **Disable** removes it. The original options remain available for compatibility. Avoid enabling both methods at the same time.
 
 With either method, submitting the normal login form displays a centered, non-dismissible **Signing in…** modal prompting the user to check Duo Mobile if requested. This does not confirm password acceptance; authentication and failure handling are unchanged.
 
-**Upgrade note:** The theme controls require the updated `os-localduo` package (revision `0.9_6` or later). After publishing, refresh the configured signed package repository and upgrade the installed package, for example:
+**Upgrade note:** The theme controls require the updated `os-localduo` package (revision `0.9_7` or later). After publishing, refresh the configured signed package repository and upgrade the installed package, for example:
 
 ```sh
 pkg update -r localduo -f
@@ -83,7 +83,7 @@ pkg upgrade -r localduo os-localduo
 pkg info os-localduo
 ```
 
-If only the old Enable/Disable controls are visible, verify the installed package revision and confirm the published repository contains the new package. GitHub source changes alone do not update a running firewall. Reload the server editor after upgrading.
+If only the old Enable/Disable controls are visible, verify the installed package revision and confirm the published repository contains the new package. GitHub source changes alone do not update a running firewall. Reload the server editor after upgrading. Version `0.9_7` also repairs Duo themes previously created by `0.9_6`: press **Create Duo Theme** again or **Activate Duo Theme** to add the loader at the correct path, then verify the active theme under **System → Settings → General**. Test in a private browser window with a second administrator session kept open.
 
 ### Why the legacy option patches the login page
 
