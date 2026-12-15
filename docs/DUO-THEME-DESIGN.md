@@ -42,4 +42,4 @@ Add a separate **Create Duo Theme** action alongside (not replacing) the current
 
 ## Implementation status
 
-This document records the verified login-page hook and proposed workflow. No runtime theme-management implementation has been committed yet. Testing on OPNsense 26.7 is required before exposing the new privileged action.
+Manual runtime theme management is implemented in `ThemeManager.php` and exposed through the LocalDuo server editor. The original core patch controls remain available. Validation on a real OPNsense 26.7 installation is still required; source inspection and packaging alone do not establish that the generated theme activates and renders correctly.

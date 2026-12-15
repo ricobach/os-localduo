@@ -12,7 +12,7 @@ The plugin's PHP/JavaScript implementation has no known CPU-architecture-specifi
 - Duo Push details can include firewall and service labels, source IP, and a validated **Login URL** (scheme, hostname and optional port).
 - Optional **Cloudflare Tunnel client IP** handling: trust `CF-Connecting-IP` only from explicitly configured proxy peers, otherwise use the direct connection IP.
 - Fail-closed handling of Duo errors, denials and timeouts, with sanitized diagnostic logging.
-- Optional login progress modal and **Enable / Disable** controls in the server editor, including detection of the current login-page patch state.
+- Optional login progress modal with two manually controlled delivery methods: **theme-based integration (no core patch)** or legacy **Enable / Disable** login-page patching.
 
 Only ordinary Duo Push is supported; **Verified Push / number matching is not supported**.
 
@@ -68,11 +68,24 @@ In **System → Access → Servers**, enable **Trust Cloudflare Tunnel client IP
 
 ## Optional login progress overlay
 
-The server editor includes **Login progress feedback** controls that show whether the global Web GUI login page is currently patched. **Enable** adds the progress overlay; **Disable** removes it. It is opt-in and is not a per-server setting.
+The server editor exposes **two separate manual methods**. Neither is required for Duo authentication:
 
-When enabled, submitting the normal login form displays a centered, non-dismissible **Signing in…** modal prompting the user to check Duo Mobile if requested. This does not confirm that the password was accepted; authentication and failure handling are unchanged.
+1. **Theme-based login progress (preferred, no core patch):** Select **Create Duo Theme**, followed by **Activate Duo Theme**. The plugin makes a copy of the current OPNsense theme and loads the progress indicator through that theme's JavaScript. **Restore Original Theme** returns to the previous theme. This does not modify `/usr/local/www/authgui.inc`. Keep a second administrator session and console recovery access during activation.
+2. **Login progress feedback (legacy core patch):** **Enable** inserts a JavaScript reference into `/usr/local/www/authgui.inc`; **Disable** removes it. The original options remain available for compatibility. Avoid enabling both methods at the same time.
 
-### Why the login page is patched
+With either method, submitting the normal login form displays a centered, non-dismissible **Signing in…** modal prompting the user to check Duo Mobile if requested. This does not confirm password acceptance; authentication and failure handling are unchanged.
+
+**Upgrade note:** The theme controls require the updated `os-localduo` package (revision `0.9_6` or later). After publishing, refresh the configured signed package repository and upgrade the installed package, for example:
+
+```sh
+pkg update -r localduo -f
+pkg upgrade -r localduo os-localduo
+pkg info os-localduo
+```
+
+If only the old Enable/Disable controls are visible, verify the installed package revision and confirm the published repository contains the new package. GitHub source changes alone do not update a running firewall. Reload the server editor after upgrading.
+
+### Why the legacy option patches the login page
 
 OPNsense 26.7 does not expose a supported plugin hook for the unauthenticated login form. To display feedback without replacing the form or redesigning authentication, LocalDuo conditionally adds one JavaScript include to **`/usr/local/www/authgui.inc`**.
 
@@ -82,7 +95,7 @@ This is a **compatibility trade-off**, not the preferred long-term integration:
 - The patcher checks for the expected anchor, detects the installed state, avoids duplicate changes and supports removal. It declines unfamiliar template layouts rather than risk rewriting the form.
 - A core upgrade may require enabling the overlay again. The feature is optional and is never required for Duo authentication.
 
-**We would prefer an official OPNsense extension point** for login-progress UI (for example, a supported script hook or an authentication progress event). That would remove the need to patch a core-owned file, make upgrades more robust, and allow other MFA providers to offer the same feedback. The current patch remains an optional workaround until such an interface exists.
+The theme-based method avoids patching core, but still depends on OPNsense's theme-loading behavior. **A supported OPNsense login-progress extension point** would remain preferable for robust long-term integration and other MFA providers.
 
 ## Security and limitations
 

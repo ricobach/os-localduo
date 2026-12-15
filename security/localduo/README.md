@@ -71,3 +71,8 @@ The connection-test API has its own plugin ACL. Login-page patch management is r
 This is a community-maintained authentication plugin. Test the GUI integration, TLS/DNS failures, Push approval/denial, retry behavior and recovery procedures on the target OPNsense installation. The optional GUI customization and authentication code have different operational risks, and both should be validated before production use.
 
 For installation, signing-key fingerprint and package repository configuration, see the [repository README](../../README.md) and [publishing documentation](../../docs/PUBLISHING.md).
+
+
+## Theme-based login progress and package upgrades
+
+The LocalDuo server editor also provides manual **Create Duo Theme**, **Activate Duo Theme** and **Restore Original Theme** controls. This avoids editing the core `authgui.inc` login page; the old optional patch/unpatch controls are retained for compatibility. The theme-based feature requires package revision **0.9_6** or newer. After a successful published build, run `pkg update -r localduo -f` and `pkg upgrade -r localduo os-localduo` to install the new package. If the controls do not appear, verify `pkg info os-localduo` and refresh the browser. Test with a separate administrator session and console access.
