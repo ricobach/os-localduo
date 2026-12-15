@@ -75,7 +75,7 @@ The server editor exposes **two separate manual methods**. Neither is required f
 
 With either method, submitting the normal login form displays a centered, non-dismissible **Signing in…** modal prompting the user to check Duo Mobile if requested. This does not confirm password acceptance; authentication and failure handling are unchanged.
 
-**Upgrade note:** The theme controls require the updated `os-localduo` package (revision `0.9_7` or later). After publishing, refresh the configured signed package repository and upgrade the installed package, for example:
+**Upgrade note:** The theme controls require the updated `os-localduo` package (revision `0.9_8` or later). After publishing, refresh the configured signed package repository and upgrade the installed package, for example:
 
 ```sh
 pkg update -r localduo -f
@@ -83,7 +83,7 @@ pkg upgrade -r localduo os-localduo
 pkg info os-localduo
 ```
 
-If only the old Enable/Disable controls are visible, verify the installed package revision and confirm the published repository contains the new package. GitHub source changes alone do not update a running firewall. Reload the server editor after upgrading. Version `0.9_7` also repairs Duo themes previously created by `0.9_6`: press **Create Duo Theme** again or **Activate Duo Theme** to add the loader at the correct path, then verify the active theme under **System → Settings → General**. Test in a private browser window with a second administrator session kept open.
+Version `0.9_8` fixes theme activation and restoration failing with an undefined `shell_safe()` PHP function when saving OPNsense configuration. If only the old Enable/Disable controls are visible, verify the installed package revision and confirm the published repository contains the new package. GitHub source changes alone do not update a running firewall. Reload the server editor after upgrading. Version `0.9_7` and later also repair Duo themes previously created by `0.9_6`: press **Create Duo Theme** again or **Activate Duo Theme** to add the loader at the correct path, then verify the active theme under **System → Settings → General**. Test in a private browser window with a second administrator session kept open.
 
 ### Why the legacy option patches the login page
 

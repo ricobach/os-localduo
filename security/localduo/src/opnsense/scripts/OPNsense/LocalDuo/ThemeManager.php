@@ -4,6 +4,7 @@
  * Copies the selected theme, adds a JS loader, and can switch back.
  */
 require_once 'config.inc';
+require_once 'util.inc'; // write_config() calls shell_safe() for revision metadata.
 
 $operation = $argv[1] ?? '';
 $root = '/usr/local/opnsense/www/themes';
@@ -166,7 +167,10 @@ if ($operation === 'activate') {
     }
     if ($isManaged) { respond(true, 'active', 'Duo theme loader repaired and already selected'); }
     $config['theme'] = $destinationName;
-    write_config('LocalDuo: activate copied theme');
+    $saved = write_config('LocalDuo: activate copied theme');
+    if ($saved === false || $saved === -1 || ($config['theme'] ?? null) !== $destinationName) {
+        respond(false, 'unsupported', 'Unable to save Duo theme selection');
+    }
     respond(true, 'active', 'Duo theme activated', ['source' => $source]);
 }
 if (!$isManaged) { respond(true, 'restored', 'Original theme already selected'); }
@@ -174,5 +178,8 @@ if (!is_dir($root . '/' . $source) || is_link($root . '/' . $source)) {
     respond(false, 'unsupported', 'Original theme is unavailable');
 }
 $config['theme'] = $source;
-write_config('LocalDuo: restore original theme');
+$saved = write_config('LocalDuo: restore original theme');
+if ($saved === false || $saved === -1 || ($config['theme'] ?? null) !== $source) {
+    respond(false, 'unsupported', 'Unable to save original theme selection');
+}
 respond(true, 'restored', 'Original theme restored', ['source' => $source]);
