@@ -46,27 +46,17 @@ The plugin uses `CF-Connecting-IP` only if the option is enabled, the connecting
 
 **Security trade-off:** `CF-Connecting-IP` is not cryptographically authenticated to the plugin. Trust in the value rests entirely on your proxy boundary and header sanitization; a forged header from an allowed peer could give Duo an incorrect source-IP context. If the tunnel reaches HAProxy first, configure the immediate **HAProxy → Web GUI peer** and ensure HAProxy reliably forwards only sanitized Cloudflare client metadata.
 
-## Optional login progress overlay
+## Theme-based login progress
 
-The **Login progress feedback** controls are displayed in the authentication server editor, beside the SKEY input. They detect whether the login page is patched and provide **Enable** and **Disable** actions. This controls the **global** Web GUI login page; it is not a per-server preference.
+The authentication server editor provides **Create Duo Theme**, **Activate Duo Theme**, and **Restore Original Theme** controls. A copied theme loads `/ui/js/localduo-login.js` through `build/js/theme.js` and shows **Signing in…** while Duo authentication is pending. The original theme and OPNsense core login template are not modified.
 
-When enabled, the login form displays a modal overlay with a spinner and **Signing in… Check Duo Mobile and approve the request if prompted.** while the ordinary blocking login request runs. It disappears when OPNsense loads the next page. The message deliberately does not reveal whether the local password was valid.
-
-### Core login-template patch: trade-off and preferred design
-
-The OPNsense login form is implemented in **`/usr/local/www/authgui.inc`**, and the targeted OPNsense version has no supported plugin extension hook for adding unauthenticated-login progress UI.
-
-LocalDuo therefore inserts one `/ui/js/localduo-login.js` script reference using a privileged OPNsense `configd` action. The patcher reads the actual file to detect its current state, makes an idempotent change, supports removing the reference, and refuses unexpected or duplicated patterns. The overlay is **optional**; Duo authentication works without it.
-
-**This is a compromise:** the file is maintained by OPNsense core, so firmware upgrades can remove the reference or change the expected location. Modifying a core-owned file can create compatibility and maintenance work. The patcher does not own or replace the entire login template, but this is not a guarantee of future compatibility.
-
-**A supported extension interface in OPNsense core would be preferable**, such as a dedicated script-inclusion hook or a neutral authentication-progress UI event. It would eliminate core-file patching, survive upgrades more reliably, and provide a reusable option for other MFA authentication providers. Until that exists, keeping the feature opt-in and reversible limits the impact.
+From version **0.9_9**, the legacy core-file patcher and its Enable/Disable controls are removed. **Before upgrading from older versions**, run `configctl localduo disable` and verify `configctl localduo status` reports `disabled` if you had previously enabled the legacy patch. No automatic changes are made to core files during upgrade.
 
 ## Diagnostics, access and limitations
 
 LocalDuo uses fixed diagnostic reason codes for local-password failures, Duo preauthentication denials, Push denials/timeouts and Duo network/API failures. Username and source-IP logging is sanitized. It does not log passwords, IKEY/SKEY, API bodies, signatures, or raw exception strings.
 
-The connection-test API has its own plugin ACL. Login-page patch management is restricted to full administrators and uses privileged `configd` operations.
+The connection-test API has its own plugin ACL. Theme management is restricted to full administrators and uses privileged `configd` operations.
 
 This is a community-maintained authentication plugin. Test the GUI integration, TLS/DNS failures, Push approval/denial, retry behavior and recovery procedures on the target OPNsense installation. The optional GUI customization and authentication code have different operational risks, and both should be validated before production use.
 
@@ -75,6 +65,4 @@ For installation, signing-key fingerprint and package repository configuration, 
 
 ## Theme-based login progress and package upgrades
 
-The LocalDuo server editor also provides manual **Create Duo Theme**, **Activate Duo Theme** and **Restore Original Theme** controls. This avoids editing the core `authgui.inc` login page; the old optional patch/unpatch controls are retained for compatibility. The theme-based feature requires package revision **0.9_7** or newer. After a successful published build, run `pkg update -r localduo -f` and `pkg upgrade -r localduo os-localduo` to install the new package. If the controls do not appear, verify `pkg info os-localduo` and refresh the browser. Test with a separate administrator session and console access.
-
-Theme compatibility fix (0.9_7): when upgrading from 0.9_6, use **Create Duo Theme** (repairs an existing managed copy) and **Activate Duo Theme**. Verify the selected theme under **System → Settings → General**. OPNsense 26.7 loads the theme JavaScript from `build/js/theme.js` and reads the active theme from top-level configuration `theme`.
+Theme-only login feedback is available in **0.9_9** and later. The older core-file patcher is no longer packaged. See the [upgrade instructions](../../README.md#upgrade-from-the-legacy-core-login-patch) before installing.
