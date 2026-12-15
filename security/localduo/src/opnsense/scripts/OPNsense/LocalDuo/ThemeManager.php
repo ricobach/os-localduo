@@ -42,12 +42,15 @@ function managed($path)
         (is_file($legacy) && !is_link($legacy) &&
          strpos((string)file_get_contents($legacy), '/* LOCALDUO MANAGED THEME */') !== false);
 }
-function ensureLoader($destination)
+function ensureLoader($destination, $fresh = false)
 {
     // OPNsense 26.7 resolves /js/theme.js against themes/<name>/build/.
     // Writing themes/<name>/js/theme.js does not load it on the login page.
     global $marker;
-    if (!managed($destination)) {
+    $info = json_decode((string)@file_get_contents($destination . '/.localduo-source.json'), true);
+    if (!is_array($info) || !validName($info['source'] ?? null) ||
+        basename($destination) !== $info['source'] . '-localduo' ||
+        (!$fresh && !managed($destination))) {
         throw new RuntimeException('Theme is not managed by LocalDuo');
     }
     $build = $destination . '/build';
@@ -146,19 +149,8 @@ if ($operation === 'create') {
         if (file_put_contents($destination . '/' . $metadata, json_encode(['source' => $source]), LOCK_EX) === false) {
             throw new RuntimeException('Unable to save managed theme metadata');
         }
-        // Install the loader in the *build* path OPNsense serves at login.
-        // The metadata must exist before ensureLoader can validate ownership.
-        // Bootstrap with a legacy marker so it can validate a fresh theme.
-        $legacy = $destination . '/js';
-        if (!is_dir($legacy) && !mkdir($legacy, 0755)) { throw new RuntimeException('Cannot prepare theme metadata'); }
-        $markerFile = $legacy . '/theme.js';
-        if (file_put_contents($markerFile, $marker . "\n", FILE_APPEND | LOCK_EX) === false) {
-            throw new RuntimeException('Cannot prepare managed theme');
-        }
-        ensureLoader($destination);
-        // Remove the unused legacy placeholder from newly created themes.
-        unlink($markerFile);
-        rmdir($legacy);
+        // Fresh copies have validated metadata but no loader yet.
+        ensureLoader($destination, true);
     } catch (Throwable $e) {
         removeTheme($destination);
         respond(false, 'unsupported', 'Theme copy failed: ' . $e->getMessage());
