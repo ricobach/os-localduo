@@ -111,7 +111,55 @@ function removeTheme($path)
     }
     rmdir($path);
 }
-if (!in_array($operation, ['status', 'create', 'activate', 'restore'], true)) {
+/**
+ * Delete only verified managed copies; refuse symlinks, special files and
+ * anything outside the configured theme root. Never delete the active theme.
+ * Return failure rather than attempting to traverse unknown entries.
+ */
+function removeUnusedManagedTheme($root, $name, $active)
+{
+    if (!validName($name) || substr($name, -9) !== '-localduo' || $name === $active) {
+        throw new RuntimeException('Theme is active or has an invalid name');
+    }
+    $path = $root . '/' . $name;
+    if (is_link($path) || !is_dir($path) || !managed($path)) {
+        throw new RuntimeException('Theme is not a verified LocalDuo-managed copy');
+    }
+    $resolvedRoot = realpath($root);
+    $resolved = realpath($path);
+    if ($resolvedRoot === false || $resolved === false ||
+        dirname($resolved) !== $resolvedRoot) {
+        throw new RuntimeException('Theme path is outside the theme directory');
+    }
+    // Complete a preflight before modifying anything. Refuse symlinks and
+    // special filesystem entries, including nested entries.
+    $entries = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($resolved, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST
+    );
+    foreach ($entries as $entry) {
+        if ($entry->isLink() || (!$entry->isDir() && !$entry->isFile())) {
+            throw new RuntimeException('Unsafe entry in theme directory');
+        }
+        $realEntry = realpath($entry->getPathname());
+        if ($realEntry === false || strpos($realEntry, $resolved . '/') !== 0) {
+            throw new RuntimeException('Theme entry resolves outside managed directory');
+        }
+    }
+    // New iterator: avoid relying on an exhausted preflight traversal.
+    $entries = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($resolved, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST
+    );
+    foreach ($entries as $entry) {
+        $pathName = $entry->getPathname();
+        $ok = $entry->isDir() ? rmdir($pathName) : unlink($pathName);
+        if (!$ok) { throw new RuntimeException('Unable to remove theme entry'); }
+    }
+    if (!rmdir($resolved)) { throw new RuntimeException('Unable to remove theme directory'); }
+}
+
+if (!in_array($operation, ['status', 'create', 'activate', 'restore', 'cleanup'], true)) {
     respond(false, 'unsupported', 'Unsupported theme operation');
 }
 if (!is_dir($root) || !is_readable($root)) {
@@ -150,15 +198,57 @@ foreach (scandir($root) ?: [] as $name) {
 }
 usort($themes, function ($a, $b) { return strnatcasecmp($a['name'], $b['name']); });
 
+// Inventory of *verified* generated copies, including those whose original
+// source theme was subsequently uninstalled. Exclude the active theme always.
+$managedCopies = [];
+foreach (scandir($root) ?: [] as $name) {
+    if (!validName($name) || substr($name, -9) !== '-localduo') { continue; }
+    $path = $root . '/' . $name;
+    if (is_link($path) || !is_dir($path) || !managed($path)) { continue; }
+    $managedCopies[] = $name;
+}
+sort($managedCopies, SORT_STRING);
+$unusedCopies = array_values(array_filter($managedCopies, function ($name) use ($current) {
+    return $name !== $current;
+}));
+
 if ($operation === 'status') {
     respond(true, $activeManaged ? 'active' : 'inactive', 'Theme status retrieved', [
         'current' => $current,
         'active_source' => $activeSource,
         'active_source_available' => in_array($activeSource, array_column($themes, 'name'), true),
         'active_managed' => $activeManaged,
-        'themes' => $themes
+        'themes' => $themes,
+        'managed_copies' => $managedCopies,
+        'unused_copies' => $unusedCopies,
+        'unused_count' => count($unusedCopies)
     ]);
 }
+if ($operation === 'cleanup') {
+    // Cleanup is intentionally an explicit command; never run it during a
+    // package install, upgrade, source change or theme restoration.
+    $removed = [];
+    $failed = [];
+    foreach ($unusedCopies as $name) {
+        try {
+            // Revalidate ownership and active state immediately before deletion.
+            removeUnusedManagedTheme($root, $name, selectedTheme());
+            $removed[] = $name;
+        } catch (Throwable $e) {
+            // Do not leak absolute filesystem paths into the browser.
+            $failed[] = $name;
+            syslog(LOG_WARNING, 'LocalDuo: unable to remove unused managed theme ' . $name);
+        }
+    }
+    $message = count($removed) . ' unused Duo theme(s) removed';
+    if ($failed) { $message .= '; ' . count($failed) . ' could not be removed (check system log)'; }
+    respond(!$failed, $failed ? 'partial' : 'cleaned', $message, [
+        'removed' => $removed,
+        'failed' => $failed,
+        'protected' => $activeManaged ? $current : null
+    ]);
+}
+
 if ($operation === 'restore') {
     if (!$activeManaged) {
         respond(true, 'restored', 'Original theme already selected', [

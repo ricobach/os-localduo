@@ -83,4 +83,5 @@ class SettingsController extends ApiControllerBase
     public function themecreateAction(): array { return $this->themeAction('create'); }
     public function themeactivateAction(): array { return $this->themeAction('activate'); }
     public function themerestoreAction(): array { return $this->themeAction('restore'); }
+    public function themecleanupAction(): array { return $this->themeAction('cleanup'); }
 }

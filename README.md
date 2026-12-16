@@ -74,6 +74,8 @@ Open the LocalDuo authentication server under **System → Access → Servers** 
 
 Choose the installed **Source theme** from the dropdown before creating or activating its Duo-enabled copy. The editor displays the effective active Web GUI theme, whether its Duo copy is ready or needs repair, and operation success/error messages. Creating a copy never activates it; restoration switches the active Duo theme back to its own recorded source, regardless of the dropdown selection. Changes affect the global Web GUI theme.
 
+Use **Remove Unused Duo Themes** to delete verified managed Duo-theme copies that are not active. The interface shows the candidate names and asks for confirmation before deletion. If the current Web GUI theme is not a Duo theme, all verified Duo copies are eligible. If a Duo theme is active, it is excluded even when other copies are deleted. Original OPNsense themes, unrecognized directories, and the active theme are never deleted. The operation cannot be undone.
+
 Keep a second administrator session and console recovery access available while changing themes.
 
 ## Security and limitations

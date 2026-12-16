@@ -84,14 +84,20 @@ class LocalDuo extends Local
      var restoreTheme = $('<button/>', {type: 'button', class: 'btn btn-default', title: 'Restore the original theme of the currently active Duo theme'});
      restoreTheme.append($('<i/>', {class: 'fa fa-undo', 'aria-hidden': 'true'}), ' Restore Original Theme');
      buttonRow.append(createTheme, activateTheme, restoreTheme);
+     var cleanupRow = $('<div/>', {class: 'form-group'}).css({marginTop: '12px'});
+     var cleanupTheme = $('<button/>', {type: 'button', class: 'btn btn-default', title: 'Delete verified unused Duo-managed theme copies'});
+     cleanupTheme.append($('<i/>', {class: 'fa fa-trash', 'aria-hidden': 'true'}), ' Remove Unused Duo Themes');
+     var cleanupInfo = $('<span/>', {class: 'help-block', role: 'status'});
+     cleanupRow.append(cleanupTheme, cleanupInfo);
      var actionStatus = $('<div/>', {id: 'localduo_theme_status', role: 'status', 'aria-live': 'polite'})
          .css({marginTop: '9px'});
      theme.append(heading, description, currentLine, sourceLabel, sourceSelect,
-         selectedInfo, buttonRow, actionStatus);
+         selectedInfo, buttonRow, cleanupRow, actionStatus);
      secret.parent().append(theme);
      var themes = [];
      var currentTheme = '';
      var activeManaged = false;
+     var unusedCopies = [];
      var pending = false;
      function availableSelection() {
          var value = sourceSelect.val();
@@ -111,6 +117,10 @@ class LocalDuo extends Local
          createTheme.prop('disabled', pending || !selected);
          activateTheme.prop('disabled', pending || !selected || !selected.created || selected.active);
          restoreTheme.prop('disabled', pending || !activeManaged);
+         cleanupTheme.prop('disabled', pending || unusedCopies.length === 0);
+         cleanupInfo.text(unusedCopies.length
+             ? unusedCopies.length + ' unused Duo theme(s): ' + unusedCopies.join(', ')
+             : 'No unused Duo themes to remove.');
          sourceSelect.prop('disabled', pending || !themes.length);
          if (!selected) {
              selectedInfo.text('No compatible source themes found.');
@@ -131,12 +141,14 @@ class LocalDuo extends Local
              pending = false;
              if (!response || response.status !== 'ok' || !$.isArray(response.themes)) {
                  themes = [];
+                 unusedCopies = [];
                  currentName.text('Unavailable');
                  setMessage((response && response.message) || 'Unable to read theme status.', 'danger');
                  updateSelection();
                  return;
              }
              themes = response.themes;
+             unusedCopies = $.isArray(response.unused_copies) ? response.unused_copies : [];
              currentTheme = response.current || '';
              activeManaged = !!response.active_managed;
              currentName.text(currentTheme + (activeManaged ? ' (Duo-enabled)' : ' (original)'));
@@ -159,7 +171,7 @@ class LocalDuo extends Local
      function changeTheme(action) {
          var selected = availableSelection();
          var payload = {};
-         if (action !== 'restore') {
+         if (action !== 'restore' && action !== 'cleanup') {
              if (!selected) return;
              payload.source = selected.name;
          }
@@ -190,6 +202,16 @@ class LocalDuo extends Local
          if (window.confirm('Restore the original theme for the active Duo theme?')) {
              changeTheme('restore');
          }
+     });
+     cleanupTheme.on('click', function () {
+         if (pending || unusedCopies.length === 0) return;
+         var names = unusedCopies.slice();
+         var description = activeManaged
+             ? 'The active Duo theme ' + currentTheme + ' will be preserved.'
+             : 'The active theme is not a Duo theme; all verified Duo copies are unused.';
+         if (!window.confirm('Permanently remove ' + names.length + ' unused Duo theme(s)?\n\n' +
+                 names.join(', ') + '\n\n' + description)) return;
+         changeTheme('cleanup');
      });
      refreshTheme(false);
      test.on('click', function () {

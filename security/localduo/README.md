@@ -48,7 +48,7 @@ The plugin uses `CF-Connecting-IP` only if the option is enabled, the connecting
 
 ## Theme-based login progress
 
-The authentication server editor provides **Create Duo Theme**, **Activate Duo Theme**, and **Restore Original Theme** controls. A copied theme loads `/ui/js/localduo-login.js` through `build/js/theme.js` and shows **Signing in…** while Duo authentication is pending. The original installed theme is not modified. Select a source theme from the dropdown. The editor reports the active Web GUI theme, the selected Duo copy's readiness, and operation results. Creating and activating remain separate explicit actions.
+The authentication server editor provides **Create Duo Theme**, **Activate Duo Theme**, and **Restore Original Theme** controls. A copied theme loads `/ui/js/localduo-login.js` through `build/js/theme.js` and shows **Signing in…** while Duo authentication is pending. The original installed theme is not modified. Select a source theme from the dropdown. The editor reports the active Web GUI theme, the selected Duo copy's readiness, and operation results. Creating and activating remain separate explicit actions. **Remove Unused Duo Themes** lists and permanently removes verified managed copies not selected as the active theme. A non-Duo active theme makes every verified managed copy eligible; an active Duo theme is always protected. Cleanup requires explicit confirmation and never removes original themes.
 
 ## Diagnostics, access and limitations
 
