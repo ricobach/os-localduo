@@ -17,7 +17,9 @@ global $config;
 function respond($ok, $state, $message, $extra = [])
 {
     echo json_encode(array_merge(['status' => $ok ? 'ok' : 'failed', 'state' => $state, 'message' => $message], $extra), JSON_UNESCAPED_SLASHES) . "\n";
-    exit($ok ? 0 : 1);
+    // configd drops stdout from nonzero-exit scripts and returns 'Execute error'.
+    // Expected validation failures must remain structured, visible API results.
+    exit(0);
 }
 function validName($name) { return is_string($name) && preg_match('/^[a-zA-Z0-9_-]{1,80}$/D', $name); }
 function selectedTheme()
@@ -152,6 +154,7 @@ if ($operation === 'status') {
     respond(true, $activeManaged ? 'active' : 'inactive', 'Theme status retrieved', [
         'current' => $current,
         'active_source' => $activeSource,
+        'active_source_available' => in_array($activeSource, array_column($themes, 'name'), true),
         'active_managed' => $activeManaged,
         'themes' => $themes
     ]);

@@ -55,17 +55,26 @@ class SettingsController extends ApiControllerBase
         }
         try {
             $backend = new \OPNsense\Core\Backend();
-            $event = 'localduo theme' . $command;
             if (in_array($command, ['create', 'activate'], true)) {
                 $source = (string)($this->request->getPost('source') ?? '');
                 if (!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D', $source) ||
                     substr($source, -9) === '-localduo') {
                     return ['status' => 'failed', 'message' => 'Select a valid source theme'];
                 }
-                $event .= ' ' . $source;
             }
-            $result = json_decode(trim($backend->configdRun($event)), true);
-            return is_array($result) ? $result : ['status' => 'failed', 'message' => 'Invalid theme response'];
+            $output = trim($backend->configdpRun(
+                'localduo theme' . $command,
+                isset($source) ? [$source] : []
+            ));
+            $result = json_decode($output, true);
+            if (is_array($result) && isset($result['status'], $result['message'])) {
+                return $result;
+            }
+            // Do not surface raw configd output or PHP errors in the browser.
+            syslog(LOG_ERR, 'LocalDuo: theme ' . $command . ' returned invalid backend output');
+            return ['status' => 'failed', 'message' =>
+                'Theme operation could not complete. Check the system log or run configctl localduo theme' . $command . '.'];
+
         } catch (\Throwable $e) {
             return ['status' => 'failed', 'message' => 'Theme operation failed'];
         }

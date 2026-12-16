@@ -139,8 +139,14 @@ class LocalDuo extends Local
                  sourceSelect.append($('<option/>', {value: item.name, text: item.name}));
              });
              var preferred = previous || response.active_source || '';
-             if (themes.some(function (item) {return item.name === preferred;})) {
+             var matches = themes.some(function (item) {return item.name === preferred;});
+             if (matches) {
                  sourceSelect.val(preferred);
+             } else if (response.active_source && !response.active_source_available) {
+                 // Do not silently imply another source theme corresponds to the
+                 // currently active Duo theme.
+                 selectedInfo.text('The original source theme ' + response.active_source +
+                     ' is not installed. Choose another source to create a new Duo theme.');
              }
              updateSelection();
          });

@@ -96,6 +96,8 @@ pkg info os-localduo
 
 **Version 0.9_9 removes** the legacy patching script, all related API endpoints, Enable/Disable controls, configd actions and the obsolete uninstall hook. It does not modify OPNsense core files on upgrade. Existing generated Duo themes remain available.
 
+Version `0.9_11` improves theme action diagnostics: expected backend failures return structured status messages rather than an opaque `Invalid theme response`, and the active theme's source is reported explicitly when unavailable.
+
 ## Security and limitations
 
 LocalDuo fails closed on Duo API errors and uses fixed diagnostic reason codes rather than logging credentials, raw API responses or request signatures. Push request details are assembled from constrained values; an unrecognized login hostname is omitted.
