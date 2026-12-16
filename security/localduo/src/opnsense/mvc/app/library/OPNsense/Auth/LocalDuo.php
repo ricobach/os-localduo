@@ -58,44 +58,129 @@ class LocalDuo extends Local
      secret.after(test, status);
      test.css({marginLeft: '8px'});
 
-     // Theme-based feedback never modifies OPNsense core login files.
-     var theme = $('<div/>', {id: 'localduo_theme_tools'})
-         .css({marginTop: '12px', paddingTop: '8px'});
-     var themeState = $('<span/>', {role: 'status'})
-         .css({display: 'block', margin: '5px 0', fontSize: '12px'});
-     var createTheme = $('<button/>', {type: 'button', class: 'btn btn-default btn-sm', text: 'Create Duo Theme'});
-     var activateTheme = $('<button/>', {type: 'button', class: 'btn btn-default btn-sm', text: 'Activate Duo Theme'}).css({marginLeft: '8px'});
-     var restoreTheme = $('<button/>', {type: 'button', class: 'btn btn-default btn-sm', text: 'Restore Original Theme'}).css({marginLeft: '8px'});
-     theme.append($('<strong/>', {text: 'Theme-based login progress'}),
-         themeState, createTheme, activateTheme, restoreTheme);
+     // Use the ordinary OPNsense/Bootstrap controls instead of inline button styling.
+     var theme = $('<div/>', {id: 'localduo_theme_tools', class: 'form-group'})
+         .css({marginTop: '16px', maxWidth: '580px'});
+     var heading = $('<h4/>', {text: 'Duo login theme'}).css({margin: '0 0 8px'});
+     var description = $('<p/>', {class: 'help-block', text: 'Create a separate Duo-enabled copy of an installed theme. Your original theme is not modified.'});
+     var currentLine = $('<p/>', {class: 'small'});
+     var currentName = $('<strong/>', {text: 'Checking…'});
+     currentLine.append($('<strong/>', {text: 'Active Web GUI theme: '}), currentName);
+     var sourceLabel = $('<label/>', {for: 'localduo_source_theme', text: 'Source theme'});
+     var sourceSelect = $('<select/>', {id: 'localduo_source_theme', class: 'form-control'})
+         .css({maxWidth: '360px'});
+     var selectedInfo = $('<p/>', {class: 'help-block', role: 'status'});
+     var buttonRow = $('<div/>', {class: 'btn-group', role: 'group', 'aria-label': 'Duo theme actions'});
+     var createTheme = $('<button/>', {type: 'button', class: 'btn btn-default', title: 'Create or repair a Duo copy of the selected theme'});
+     createTheme.append($('<i/>', {class: 'fa fa-copy', 'aria-hidden': 'true'}), ' Create Duo Theme');
+     var activateTheme = $('<button/>', {type: 'button', class: 'btn btn-primary', title: 'Activate the selected Duo theme globally'});
+     activateTheme.append($('<i/>', {class: 'fa fa-check', 'aria-hidden': 'true'}), ' Activate Duo Theme');
+     var restoreTheme = $('<button/>', {type: 'button', class: 'btn btn-default', title: 'Restore the original theme of the currently active Duo theme'});
+     restoreTheme.append($('<i/>', {class: 'fa fa-undo', 'aria-hidden': 'true'}), ' Restore Original Theme');
+     buttonRow.append(createTheme, activateTheme, restoreTheme);
+     var actionStatus = $('<div/>', {id: 'localduo_theme_status', role: 'status', 'aria-live': 'polite'})
+         .css({marginTop: '9px'});
+     theme.append(heading, description, currentLine, sourceLabel, sourceSelect,
+         selectedInfo, buttonRow, actionStatus);
      secret.parent().append(theme);
-     function refreshTheme() {
-         themeState.text('Checking theme...');
+     var themes = [];
+     var currentTheme = '';
+     var activeManaged = false;
+     var pending = false;
+     function availableSelection() {
+         var value = sourceSelect.val();
+         for (var i = 0; i < themes.length; i++) {
+             if (themes[i].name === value) return themes[i];
+         }
+         return null;
+     }
+     function setMessage(message, type) {
+         actionStatus.empty().append($('<div/>', {
+             class: 'alert alert-' + (type || 'info'),
+             text: message
+         }).css({padding: '8px 12px', marginBottom: 0}));
+     }
+     function updateSelection() {
+         var selected = availableSelection();
+         createTheme.prop('disabled', pending || !selected);
+         activateTheme.prop('disabled', pending || !selected || !selected.created || selected.active);
+         restoreTheme.prop('disabled', pending || !activeManaged);
+         sourceSelect.prop('disabled', pending || !themes.length);
+         if (!selected) {
+             selectedInfo.text('No compatible source themes found.');
+             return;
+         }
+         var detail = selected.created
+             ? (selected.loader_ready ? 'Duo copy ready: ' : 'Duo copy needs repair: ')
+                 + selected.generated
+             : 'Duo copy not created: ' + selected.generated;
+         if (selected.active) detail += ' (currently active)';
+         selectedInfo.text(detail);
+     }
+     function refreshTheme(preserveSelection) {
+         var previous = preserveSelection ? sourceSelect.val() : '';
+         pending = true;
+         updateSelection();
          ajaxCall('/api/localduo/settings/themestatus', {}, function (response) {
-             themeState.text(response.message || 'Theme status unavailable');
-             createTheme.prop('disabled', response.status !== 'ok' || response.state === 'active');
-             activateTheme.prop('disabled', response.state !== 'created');
-             restoreTheme.prop('disabled', response.state !== 'active');
+             pending = false;
+             if (!response || response.status !== 'ok' || !$.isArray(response.themes)) {
+                 themes = [];
+                 currentName.text('Unavailable');
+                 setMessage((response && response.message) || 'Unable to read theme status.', 'danger');
+                 updateSelection();
+                 return;
+             }
+             themes = response.themes;
+             currentTheme = response.current || '';
+             activeManaged = !!response.active_managed;
+             currentName.text(currentTheme + (activeManaged ? ' (Duo-enabled)' : ' (original)'));
+             sourceSelect.empty();
+             $.each(themes, function (_index, item) {
+                 sourceSelect.append($('<option/>', {value: item.name, text: item.name}));
+             });
+             var preferred = previous || response.active_source || '';
+             if (themes.some(function (item) {return item.name === preferred;})) {
+                 sourceSelect.val(preferred);
+             }
+             updateSelection();
          });
      }
      function changeTheme(action) {
-         createTheme.prop('disabled', true);
-         activateTheme.prop('disabled', true);
-         restoreTheme.prop('disabled', true);
-         themeState.text('Updating theme...');
-         ajaxCall('/api/localduo/settings/theme' + action, {}, function (response) {
-             themeState.text(response.message || 'Theme operation failed');
-             refreshTheme();
+         var selected = availableSelection();
+         var payload = {};
+         if (action !== 'restore') {
+             if (!selected) return;
+             payload.source = selected.name;
+         }
+         pending = true;
+         updateSelection();
+         setMessage('Applying theme operation…', 'info');
+         ajaxCall('/api/localduo/settings/theme' + action, payload, function (response) {
+             if (!response || response.status !== 'ok') {
+                 pending = false;
+                 setMessage((response && response.message) || 'Theme operation failed.', 'danger');
+                 updateSelection();
+                 return;
+             }
+             setMessage(response.message || 'Theme operation completed.', 'success');
+             refreshTheme(true);
          });
      }
-     createTheme.on('click', function () { changeTheme('create'); });
+     sourceSelect.on('change', updateSelection);
+     createTheme.on('click', function () {changeTheme('create');});
      activateTheme.on('click', function () {
-         if (window.confirm('Activate the copied Duo theme? Keep another admin session open for recovery.')) {
+         var selected = availableSelection();
+         if (selected && window.confirm('Activate ' + selected.generated +
+                 ' as the Web GUI theme for all users? Keep another admin session open for recovery.')) {
              changeTheme('activate');
          }
      });
-     restoreTheme.on('click', function () { changeTheme('restore'); });
-     refreshTheme();
+     restoreTheme.on('click', function () {
+         if (window.confirm('Restore the original theme for the active Duo theme?')) {
+             changeTheme('restore');
+         }
+     });
+     refreshTheme(false);
      test.on('click', function () {
          var button = $(this);
          button.prop('disabled', true);

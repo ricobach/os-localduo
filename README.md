@@ -70,6 +70,8 @@ In **System → Access → Servers**, enable **Trust Cloudflare Tunnel client IP
 
 Open the LocalDuo authentication server under **System → Access → Servers** and use **Create Duo Theme**, **Activate Duo Theme**, or **Restore Original Theme**. The plugin copies the selected OPNsense theme and loads the login progress overlay through its `build/js/theme.js` file. No core login file is modified. When submitting the login form, visitors see **Signing in…** and a reminder to check Duo Mobile. Authentication behavior is unchanged.
 
+Choose the installed **Source theme** from the dropdown before creating or activating its Duo-enabled copy. The editor displays the effective active Web GUI theme, whether its Duo copy is ready or needs repair, and operation success/error messages. Creating a copy never activates it; restoration switches the active Duo theme back to its own recorded source, regardless of the dropdown selection. Changes affect the global Web GUI theme.
+
 Keep a second administrator session and console recovery access available while changing themes.
 
 ### Upgrade from the legacy core login patch

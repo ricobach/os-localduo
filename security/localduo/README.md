@@ -48,7 +48,7 @@ The plugin uses `CF-Connecting-IP` only if the option is enabled, the connecting
 
 ## Theme-based login progress
 
-The authentication server editor provides **Create Duo Theme**, **Activate Duo Theme**, and **Restore Original Theme** controls. A copied theme loads `/ui/js/localduo-login.js` through `build/js/theme.js` and shows **Signing in…** while Duo authentication is pending. The original theme and OPNsense core login template are not modified.
+The authentication server editor provides **Create Duo Theme**, **Activate Duo Theme**, and **Restore Original Theme** controls. A copied theme loads `/ui/js/localduo-login.js` through `build/js/theme.js` and shows **Signing in…** while Duo authentication is pending. The original theme and OPNsense core login template are not modified. Select a source theme from the dropdown. The editor reports the active Web GUI theme, the selected Duo copy's readiness, and operation results. Creating and activating remain separate explicit actions.
 
 From version **0.9_9**, the legacy core-file patcher and its Enable/Disable controls are removed. **Before upgrading from older versions**, run `configctl localduo disable` and verify `configctl localduo status` reports `disabled` if you had previously enabled the legacy patch. No automatic changes are made to core files during upgrade.
 

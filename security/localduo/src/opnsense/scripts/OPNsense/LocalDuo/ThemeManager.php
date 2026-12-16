@@ -7,6 +7,8 @@ require_once 'config.inc';
 require_once 'util.inc'; // write_config() calls shell_safe() for revision metadata.
 
 $operation = $argv[1] ?? '';
+// The requested base theme is a validated positional configd parameter.
+$requestedSource = $argv[2] ?? null;
 $root = '/usr/local/opnsense/www/themes';
 $marker = '/* LOCALDUO MANAGED THEME */';
 $metadata = '.localduo-source.json';
@@ -116,70 +118,124 @@ if (!is_dir($root) || !is_readable($root)) {
 $current = selectedTheme();
 if (!validName($current)) { respond(false, 'unsupported', 'Invalid selected theme name'); }
 $currentPath = $root . '/' . $current;
-if (!is_dir($currentPath) || is_link($currentPath)) { respond(false, 'unsupported', 'Selected theme directory unavailable'); }
-$isManaged = managed($currentPath);
-$source = $isManaged ? json_decode((string)file_get_contents($currentPath . '/' . $metadata), true)['source'] ?? '' : $current;
-if (!validName($source)) { respond(false, 'unsupported', 'Invalid original theme'); }
-$destinationName = $source . '-localduo';
-$destination = $root . '/' . $destinationName;
+if (!is_dir($currentPath) || is_link($currentPath)) {
+    respond(false, 'unsupported', 'Selected theme directory unavailable');
+}
+$activeManaged = managed($currentPath);
+$activeSource = $activeManaged
+    ? (json_decode((string)file_get_contents($currentPath . '/' . $metadata), true)['source'] ?? '')
+    : $current;
+if (!validName($activeSource)) { respond(false, 'unsupported', 'Invalid original theme'); }
+
+// Installed source themes are discovered just like OPNsense's theme selector.
+// Exclude generated LocalDuo themes, symlinks, and directories without assets.
+$themes = [];
+foreach (scandir($root) ?: [] as $name) {
+    if (!validName($name) || substr($name, -9) === '-localduo') { continue; }
+    $path = $root . '/' . $name;
+    if (!is_dir($path) || is_link($path) || !is_dir($path . '/build')) { continue; }
+    if (managed($path)) { continue; }
+    $generated = $name . '-localduo';
+    $generatedPath = $root . '/' . $generated;
+    $created = managed($generatedPath);
+    $themes[] = [
+        'name' => $name,
+        'generated' => $generated,
+        'created' => $created,
+        'loader_ready' => $created && hasLoader($generatedPath),
+        'active' => $current === $generated
+    ];
+}
+usort($themes, function ($a, $b) { return strnatcasecmp($a['name'], $b['name']); });
+
 if ($operation === 'status') {
-    $loaded = $isManaged && hasLoader($destination);
-    $state = $isManaged ? ($loaded ? 'active' : 'created') : (managed($destination) ? 'created' : 'absent');
-    $message = $isManaged && !$loaded
-        ? 'Legacy Duo theme is selected but its loader is missing. Click Activate Duo Theme to repair it.'
-        : 'Theme status retrieved';
-    respond(true, $state, $message, [
-        'current' => $current, 'source' => $source, 'generated' => $destinationName
+    respond(true, $activeManaged ? 'active' : 'inactive', 'Theme status retrieved', [
+        'current' => $current,
+        'active_source' => $activeSource,
+        'active_managed' => $activeManaged,
+        'themes' => $themes
     ]);
 }
+if ($operation === 'restore') {
+    if (!$activeManaged) {
+        respond(true, 'restored', 'Original theme already selected', [
+            'current' => $current, 'source' => $activeSource
+        ]);
+    }
+    $sourcePath = $root . '/' . $activeSource;
+    if (!is_dir($sourcePath) || is_link($sourcePath)) {
+        respond(false, 'unsupported', 'Original theme is unavailable');
+    }
+    $config['theme'] = $activeSource;
+    $saved = write_config('LocalDuo: restore original theme');
+    if ($saved === false || $saved === -1 || ($config['theme'] ?? null) !== $activeSource) {
+        respond(false, 'unsupported', 'Unable to save original theme selection');
+    }
+    respond(true, 'restored', 'Original theme restored', [
+        'current' => $activeSource, 'source' => $activeSource
+    ]);
+}
+
+// Creation/activation target is chosen explicitly; never accept arbitrary paths.
+$source = $requestedSource ?? $activeSource;
+if (!validName($source) || substr($source, -9) === '-localduo') {
+    respond(false, 'unsupported', 'Invalid source theme');
+}
+$available = false;
+foreach ($themes as $theme) {
+    if ($theme['name'] === $source) { $available = true; break; }
+}
+if (!$available) { respond(false, 'unsupported', 'Source theme is not installed or is not supported'); }
+$sourcePath = $root . '/' . $source;
+$destinationName = $source . '-localduo';
+$destination = $root . '/' . $destinationName;
 if ($operation === 'create') {
-    if ($isManaged) { respond(true, 'active', 'Duo theme already active'); }
     if (file_exists($destination)) {
-        if (!managed($destination)) { respond(false, 'unsupported', 'Destination exists and is not managed by LocalDuo'); }
+        if (!managed($destination) || is_link($destination)) {
+            respond(false, 'unsupported', 'Destination exists and is not managed by LocalDuo');
+        }
         try {
             ensureLoader($destination);
         } catch (Throwable $e) {
             respond(false, 'unsupported', 'Unable to repair theme loader: ' . $e->getMessage());
         }
-        respond(true, 'created', 'Duo theme repaired; activate it separately', ['generated' => $destinationName]);
+        respond(true, $current === $destinationName ? 'active' : 'created',
+            'Existing Duo theme checked and loader repaired if necessary', [
+                'generated' => $destinationName, 'source' => $source
+            ]);
     }
-    $sourcePath = $root . '/' . $source;
-    if (!is_dir($sourcePath) || is_link($sourcePath)) { respond(false, 'unsupported', 'Original theme not available'); }
     try {
         copyTheme($sourcePath, $destination);
         if (file_put_contents($destination . '/' . $metadata, json_encode(['source' => $source]), LOCK_EX) === false) {
             throw new RuntimeException('Unable to save managed theme metadata');
         }
-        // Fresh copies have validated metadata but no loader yet.
         ensureLoader($destination, true);
     } catch (Throwable $e) {
         removeTheme($destination);
         respond(false, 'unsupported', 'Theme copy failed: ' . $e->getMessage());
     }
-    respond(true, 'created', 'Duo theme created. Activate it separately.', ['generated' => $destinationName]);
+    respond(true, 'created', 'Duo theme created; activate it separately', [
+        'generated' => $destinationName, 'source' => $source
+    ]);
 }
-if ($operation === 'activate') {
-    if (!managed($destination)) { respond(false, 'unsupported', 'Create the Duo theme first'); }
-    try {
-        ensureLoader($destination);
-    } catch (Throwable $e) {
-        respond(false, 'unsupported', 'Cannot activate theme: ' . $e->getMessage());
-    }
-    if ($isManaged) { respond(true, 'active', 'Duo theme loader repaired and already selected'); }
-    $config['theme'] = $destinationName;
-    $saved = write_config('LocalDuo: activate copied theme');
-    if ($saved === false || $saved === -1 || ($config['theme'] ?? null) !== $destinationName) {
-        respond(false, 'unsupported', 'Unable to save Duo theme selection');
-    }
-    respond(true, 'active', 'Duo theme activated', ['source' => $source]);
+if (!managed($destination)) {
+    respond(false, 'unsupported', 'Create the selected Duo theme first');
 }
-if (!$isManaged) { respond(true, 'restored', 'Original theme already selected'); }
-if (!is_dir($root . '/' . $source) || is_link($root . '/' . $source)) {
-    respond(false, 'unsupported', 'Original theme is unavailable');
+try {
+    ensureLoader($destination);
+} catch (Throwable $e) {
+    respond(false, 'unsupported', 'Cannot activate theme: ' . $e->getMessage());
 }
-$config['theme'] = $source;
-$saved = write_config('LocalDuo: restore original theme');
-if ($saved === false || $saved === -1 || ($config['theme'] ?? null) !== $source) {
-    respond(false, 'unsupported', 'Unable to save original theme selection');
+if ($current === $destinationName) {
+    respond(true, 'active', 'Selected Duo theme is already active', [
+        'current' => $current, 'source' => $source
+    ]);
 }
-respond(true, 'restored', 'Original theme restored', ['source' => $source]);
+$config['theme'] = $destinationName;
+$saved = write_config('LocalDuo: activate copied theme');
+if ($saved === false || $saved === -1 || ($config['theme'] ?? null) !== $destinationName) {
+    respond(false, 'unsupported', 'Unable to save Duo theme selection');
+}
+respond(true, 'active', 'Selected Duo theme activated', [
+    'current' => $destinationName, 'source' => $source
+]);
