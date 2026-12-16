@@ -4,13 +4,13 @@ Native OPNsense local-account authentication followed by Duo Auth API Push MFA. 
 
 ## Authentication behavior
 
-The plugin verifies the user's password against the existing OPNsense local database, including the base provider's normal account checks, before contacting Duo. It performs preauthentication and sends an ordinary Duo Push only when an eligible Push-capable device is available. A login succeeds only after Duo reports an explicit approval; other outcomes and API errors deny access.
+The plugin verifies the user's password against the existing OPNsense local database, including the base provider's normal account checks, before contacting Duo. The username is passed unchanged to Duo preauthentication and Duo Push. **The OPNsense username and Duo username must match; there is no username mapping or translation option.** It performs preauthentication and sends an ordinary Duo Push only when an eligible Push-capable device is available. A login succeeds only after Duo reports an explicit approval; other outcomes and API errors deny access.
 
 **Verified Push / number matching is not supported.** Keep console access and a separate working administrator session while testing. Review the Web GUI authenticator selection: permitting a non-MFA fallback server could bypass this plugin.
 
 ## Configure in System → Access → Servers
 
-Create or edit an authentication server of type **Local Database + Duo Push**, with:
+Create or edit an authentication server of type **Local Database + Duo Push**. Ensure each OPNsense user has a corresponding Duo account with the same username. Configure:
 
 - **Duo integration key (IKEY)**, **Duo secret key (SKEY)** and **Duo API hostname** — required, stored with this server.
 - **Duo Push title** — optional; leaving it blank uses Duo's default wording.
@@ -48,9 +48,7 @@ The plugin uses `CF-Connecting-IP` only if the option is enabled, the connecting
 
 ## Theme-based login progress
 
-The authentication server editor provides **Create Duo Theme**, **Activate Duo Theme**, and **Restore Original Theme** controls. A copied theme loads `/ui/js/localduo-login.js` through `build/js/theme.js` and shows **Signing in…** while Duo authentication is pending. The original theme and OPNsense core login template are not modified. Select a source theme from the dropdown. The editor reports the active Web GUI theme, the selected Duo copy's readiness, and operation results. Creating and activating remain separate explicit actions.
-
-From version **0.9_9**, the legacy core-file patcher and its Enable/Disable controls are removed. **Before upgrading from older versions**, run `configctl localduo disable` and verify `configctl localduo status` reports `disabled` if you had previously enabled the legacy patch. No automatic changes are made to core files during upgrade.
+The authentication server editor provides **Create Duo Theme**, **Activate Duo Theme**, and **Restore Original Theme** controls. A copied theme loads `/ui/js/localduo-login.js` through `build/js/theme.js` and shows **Signing in…** while Duo authentication is pending. The original installed theme is not modified. Select a source theme from the dropdown. The editor reports the active Web GUI theme, the selected Duo copy's readiness, and operation results. Creating and activating remain separate explicit actions.
 
 ## Diagnostics, access and limitations
 
@@ -61,8 +59,3 @@ The connection-test API has its own plugin ACL. Theme management is restricted t
 This is a community-maintained authentication plugin. Test the GUI integration, TLS/DNS failures, Push approval/denial, retry behavior and recovery procedures on the target OPNsense installation. The optional GUI customization and authentication code have different operational risks, and both should be validated before production use.
 
 For installation, signing-key fingerprint and package repository configuration, see the [repository README](../../README.md) and [publishing documentation](../../docs/PUBLISHING.md).
-
-
-## Theme-based login progress and package upgrades
-
-Theme-only login feedback is available in **0.9_9** and later. The older core-file patcher is no longer packaged. See the [upgrade instructions](../../README.md#upgrade-from-the-legacy-core-login-patch) before installing.

@@ -1,49 +1,17 @@
-# LocalDuo theme-based login progress (design)
+# LocalDuo theme-based login progress
 
-## Verified integration point
+## Integration
 
-OPNsense core `src/www/authgui.inc` renders the login form and conditionally loads the selected theme's `/js/theme.js` using `get_themed_filename('/js/theme.js', true)`. This provides a frontend integration point without modifying `/usr/local/www/authgui.inc`.
+OPNsense 26.7's login form loads the selected theme's `build/js/theme.js` through `get_themed_filename('/js/theme.js', true)`. LocalDuo uses that theme asset to load `/ui/js/localduo-login.js`.
 
-The LocalDuo feedback script is `/ui/js/localduo-login.js`. The legacy core patcher was removed in 0.9_9; only copied-theme integration remains.
+## Manual theme management
 
-## Manual operation
+The LocalDuo authentication server editor lists eligible installed source themes and shows the active Web GUI theme. Administrators may create a separate `<source>-localduo` theme, activate it, or restore the original theme. Creating a copy never switches the active theme automatically.
 
-Provide manual **Create Duo Theme**, **Activate Duo Theme**, and **Restore Original Theme** actions. Never activate a theme automatically during package installation or upgrade.
+`ThemeManager.php` validates the source theme, rejects unexpected symlinks, preserves the original theme and stores source metadata in the managed copy. Theme actions run through privileged OPNsense configd commands and require full administrator access.
 
-1. Read and validate the configured theme name from the top-level `$config['theme']` OPNsense configuration key.
-2. Resolve the installed theme path using OPNsense's theme conventions; reject invalid paths, symlinks escaping theme root, and an already-generated Duo theme.
-3. Copy the selected theme to a uniquely named managed theme (e.g. `<source>-localduo`), preserving the source theme without changes.
-4. Append an idempotent loader to the copied theme's `build/js/theme.js` (create if absent):
+The login overlay indicates that the sign-in request is being processed, not that the password has been accepted. Always keep console access or a separate administrator session while testing changes to login presentation.
 
-   ```javascript
-   // LocalDuo managed loader
-   (function () {
-       if (document.querySelector('script[data-localduo-theme-loader]')) return;
-       var script = document.createElement('script');
-       script.src = '/ui/js/localduo-login.js';
-       script.dataset.localduoThemeLoader = '1';
-       document.head.appendChild(script);
-   }());
-   ```
+## Authentication identity
 
-5. Ensure OPNsense recognizes the generated theme, then offer an explicit **Activate Duo Theme** action; do not silently switch themes.
-6. Store original theme identity and generated theme identity so **Restore Original Theme** can switch back without removing other user configuration.
-
-## Requirements before implementing privileged operations
-
-- Verify the exact OPNsense 26.7 installed theme directories, registration/discovery mechanism, and theme configuration write API against upstream source and a test firewall.
-- Ensure copied theme retains assets and permissions and does not recursively copy an already-generated theme.
-- Refuse overwriting a preexisting theme that is not managed by LocalDuo; make recreation idempotent.
-- Never remove a theme while active. Do not delete an original or user-customized theme.
-- Disable any pre-existing core login patch before upgrading to 0.9_9; the login JavaScript retains its singleton guard.
-- Check that theme switching cannot strand administrators without a functioning login page; preserve fallback access.
-- Avoid automatic theme deletion or changes on plugin uninstall until lifecycle behavior has been verified.
-- Preserve the authentication backend, theme manager and Duo login modal behavior.
-
-## Implementation status
-
-Manual runtime theme management is implemented in `ThemeManager.php` and exposed through the LocalDuo server editor. The legacy core patch controls were removed in version 0.9_9. Validation on a real OPNsense 26.7 installation is still required; source inspection and packaging alone do not establish that the generated theme activates and renders correctly.
-
-## Fix in 0.9_7
-
-OPNsense 26.7 `get_themed_filename('/js/theme.js', true)` resolves assets beneath `themes/<name>/build/`, not `themes/<name>/`. The original implementation incorrectly wrote `js/theme.js` at theme root and used `$config['system']['webgui']['theme']` rather than the top-level `$config['theme']`. Revision 0.9_7 fixes both and migrates loader placement in legacy managed themes when Create/Activate is invoked. It does not silently alter installed themes on upgrade. The legacy core patch controls were removed in version 0.9_9.
+The OPNsense login username is submitted unchanged to the Duo Auth API; each user therefore needs the same username in OPNsense and Duo. This is separate from the theme-management functionality.

@@ -46,6 +46,12 @@ class LocalDuo extends Local
          return;
      }
      secret.attr('type', 'password').attr('autocomplete', 'new-password');
+     // This plugin does not map OPNsense user names to separate Duo identities.
+     var identityNote = $('<div/>', {class: 'alert alert-info', role: 'note'})
+         .css({padding: '8px 12px', margin: '10px 0', maxWidth: '580px'})
+         .append($('<strong/>', {text: 'Username matching: '}),
+             document.createTextNode('The OPNsense login username must match the Duo username. LocalDuo sends the username to Duo unchanged.'));
+     secret.parent().append(identityNote);
      // Put controls in the same cell as the native SKEY input.
      var test = $('<button/>', {
          id: 'localduo_test',

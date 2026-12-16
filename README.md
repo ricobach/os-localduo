@@ -7,6 +7,7 @@ The plugin's PHP/JavaScript implementation has no known CPU-architecture-specifi
 ## Features
 
 - Local database password verification before Duo Push; authentication succeeds only when both factors succeed.
+- The OPNsense login username must identify the **same Duo user**. LocalDuo passes the username unchanged to Duo and does not provide username mapping.
 - Duo integration key (IKEY), secret key (SKEY), API hostname and Push presentation options configured in the native authentication server editor.
 - **Test Duo connection** validates the entered API credentials without sending a Push.
 - Duo Push details can include firewall and service labels, source IP, and a validated **Login URL** (scheme, hostname and optional port).
@@ -55,10 +56,11 @@ Verify this fingerprint against an independently trusted copy: a downloaded inst
 ## Configuration
 
 1. In **System → Access → Servers**, create a server of type **Local Database + Duo Push**.
-2. Enter the Duo **IKEY**, **SKEY** and **API hostname**; optionally set Push title, firewall and service labels.
-3. Select **Test Duo connection** to check API credentials without generating a Push.
-4. Save the server and use **System → Access → Tester** to verify end-to-end authentication.
-5. Configure the intended Web GUI authentication servers, ensuring that an unintended alternate authenticator does not bypass Duo.
+2. Ensure each OPNsense user has an account in Duo with the **same username** (same spelling). LocalDuo does not translate usernames.
+3. Enter the Duo **IKEY**, **SKEY** and **API hostname**; optionally set Push title, firewall and service labels.
+4. Select **Test Duo connection** to check API credentials without generating a Push.
+5. Save the server and use **System → Access → Tester** to verify end-to-end authentication.
+6. Configure the intended Web GUI authentication servers, ensuring that an unintended alternate authenticator does not bypass Duo.
 
 The SKEY is masked in the editor but is still present in the authenticated HTML source and saved in OPNsense configuration/backups. Masking is not encryption.
 
@@ -66,37 +68,13 @@ The SKEY is masked in the editor but is still present in the authenticated HTML 
 
 In **System → Access → Servers**, enable **Trust Cloudflare Tunnel client IP** and configure **Trusted tunnel/proxy peer IPs or CIDRs** for the immediate proxy/connector that connects to the Web GUI. These fields are disabled/empty by default. Only valid `CF-Connecting-IP` addresses received from the explicitly trusted peer are sent to Duo; otherwise the direct peer IP is used. The proxy must overwrite untrusted client headers. See [trusted-proxy setup and caveats](security/localduo/README.md#client-ip-behind-cloudflare-tunnel).
 
-## Theme-based login progress (no core patch)
+## Theme-based login progress
 
-Open the LocalDuo authentication server under **System → Access → Servers** and use **Create Duo Theme**, **Activate Duo Theme**, or **Restore Original Theme**. The plugin copies the selected OPNsense theme and loads the login progress overlay through its `build/js/theme.js` file. No core login file is modified. When submitting the login form, visitors see **Signing in…** and a reminder to check Duo Mobile. Authentication behavior is unchanged.
+Open the LocalDuo authentication server under **System → Access → Servers** and use **Create Duo Theme**, **Activate Duo Theme**, or **Restore Original Theme**. The plugin copies the selected OPNsense theme and loads the login progress overlay through its `build/js/theme.js` file. The original installed theme remains unchanged. When submitting the login form, visitors see **Signing in…** and a reminder to check Duo Mobile. Authentication behavior is unchanged.
 
 Choose the installed **Source theme** from the dropdown before creating or activating its Duo-enabled copy. The editor displays the effective active Web GUI theme, whether its Duo copy is ready or needs repair, and operation success/error messages. Creating a copy never activates it; restoration switches the active Duo theme back to its own recorded source, regardless of the dropdown selection. Changes affect the global Web GUI theme.
 
 Keep a second administrator session and console recovery access available while changing themes.
-
-### Upgrade from the legacy core login patch
-
-**Before upgrading to 0.9_9**, if you previously enabled the old **Login progress feedback → Enable** option, disable its core login template patch **while the older package is still installed**:
-
-```sh
-configctl localduo status
-configctl localduo disable
-configctl localduo status
-```
-
-Check that the last status is `disabled`. The legacy disable operation removes only the known LocalDuo script include from `/usr/local/www/authgui.inc`. If it fails, do not manually delete unknown code; inspect the template first.
-
-Then upgrade from the signed repository:
-
-```sh
-pkg update -r localduo -f
-pkg upgrade -r localduo os-localduo
-pkg info os-localduo
-```
-
-**Version 0.9_9 removes** the legacy patching script, all related API endpoints, Enable/Disable controls, configd actions and the obsolete uninstall hook. It does not modify OPNsense core files on upgrade. Existing generated Duo themes remain available.
-
-Version `0.9_11` improves theme action diagnostics: expected backend failures return structured status messages rather than an opaque `Invalid theme response`, and the active theme's source is reported explicitly when unavailable.
 
 ## Security and limitations
 
